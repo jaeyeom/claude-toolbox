@@ -23,11 +23,17 @@ definition of done. Do not invent a competing approach.
 
 ### Step 1 — Read the GitHub issue
 
-Fetch the issue details:
+Fetch the issue details and its native GitHub status:
 
 ```bash
 gh issue view $ARGUMENTS --json number,title,body,state,labels,assignees
+gh api --method GET --jq '.status' "repos/{owner}/{repo}/issues/<issue-number>"
 ```
+
+Replace `<issue-number>` with the numeric issue number from `$ARGUMENTS` (when
+`$ARGUMENTS` is a URL, extract its number). The status query prints a JSON
+object (`{"id", "name", "category"}`) or nothing when the status is unset or
+native issue statuses are unavailable.
 
 If the issue is already closed, inform the user and stop.
 
@@ -105,8 +111,9 @@ This prints the latest claim comment as JSON (`author`, `createdAt`, `body`,
 `own`), or nothing if there is none. `own` is true when you wrote it and it
 names this machine's nickname.
 
-If the issue already has the "in progress" label, or is assigned to someone
-other than you, when the skill starts:
+If the issue's native status is already `In progress` or `In review`
+(`.category == "started"`), or it has a legacy `"in progress"` label, or it is
+assigned to someone other than you when the skill starts:
 
 - If `own` is true, it is this machine's claim. Continue without asking and
   without posting a new claim comment.
@@ -116,21 +123,21 @@ other than you, when the skill starts:
 
 #### Claim the issue
 
-Assign the issue to yourself and add an "in progress" label:
+Assign the issue to yourself first, then set its native GitHub status to
+`In progress`:
 
 ```bash
 gh issue edit --add-assignee @me $ARGUMENTS
-gh issue edit --add-label "in progress" $ARGUMENTS
+gh api --method PATCH -f status="In progress" --jq '.status.name // empty' "repos/{owner}/{repo}/issues/<issue-number>"
 ```
 
-If the "in progress" label does not exist, attempt to create it:
+Assign before setting the status so GitHub's assignment automation (which can
+move an issue to `Todo`) does not overwrite `In progress`.
 
-```bash
-gh label create "in progress" --description "Work is actively underway" --color 1D76DB
-```
-
-If label creation fails (e.g., insufficient permissions), skip labeling and
-proceed — assignment alone is sufficient to signal progress.
+If setting the status fails (e.g., insufficient permissions) or prints nothing
+(native issue statuses are not available in the repository), skip it and
+proceed — assignment and the claim comment are sufficient to signal progress.
+Do not create or add an `"in progress"` label.
 
 Then post one claim comment, unless the latest claim is already your own:
 
@@ -330,27 +337,17 @@ Do not stop the workflow.
 
 Report the PR URL to the user.
 
-### Step 8 — Clean up the "in progress" label
+### Step 8 — Leave the issue open
 
-After committing, remove the "in progress" label so it does not remain on the
-issue after it is auto-closed:
+Do **not** close the issue and do **not** clear its native status. With a
+linked pull request (`Resolves #N`), GitHub keeps the issue `In progress` while
+the PR is a draft, moves it to `In review` when the PR is marked ready for
+review, and closes it as `Done` when the PR is merged (or the user can close it
+manually after review).
 
-```bash
-gh issue edit --remove-label "in progress" $ARGUMENTS
-```
-
-If the label was never added (e.g., it could not be created in Step 3), skip
-this step.
-
-Leave the issue assignee, the pull request assignee, and the claim comment
-in place. Do not delete the claim comment; the PR link already shows how the
-claim ended. This step only removes the label.
-
-### Step 9 — Leave the issue open
-
-Do **not** close the issue. The issue will be closed automatically when the
-pull request is merged (via the `Resolves #N` reference), or the user can
-close it manually after review.
+Leave the issue assignee, the pull request assignee, and the claim comment in
+place. Do not delete the claim comment; the PR link already shows how the claim
+ended.
 
 ## Red Flags — STOP
 
