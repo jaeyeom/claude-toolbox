@@ -13,6 +13,13 @@ RR="$SCRIPTS_DIR/review-range.sh"
 # shellcheck disable=SC2034 # used by tests/run.sh
 VV="$SCRIPTS_DIR/validate-verdict.sh"
 
+# Unset repo-scoped git env vars (such as GIT_DIR and GIT_INDEX_FILE) inherited
+# when running inside a git hook so fixture commands target $FX only.
+while IFS= read -r _git_var; do
+	unset "$_git_var"
+done < <(git rev-parse --local-env-vars)
+unset _git_var
+
 # Isolate git from the user's global config (identity, shared hooks).
 FK_TEST_HOME="$(mktemp -d "${TMPDIR:-/tmp}/fork-keeper-tests.XXXXXX")"
 mkdir -p "$FK_TEST_HOME/nohooks"
